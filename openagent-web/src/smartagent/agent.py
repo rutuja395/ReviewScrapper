@@ -8,6 +8,7 @@ from .config import AgentConfig
 from .core.browser import BrowserManager
 from .core.intelligence import Intelligence
 from .llm.openai_llm import OpenAILLM
+from .llm.bedrock_llm import BedrockLLM
 from .llm.base import BaseLLM
 
 
@@ -42,14 +43,29 @@ class SmartAgent:
                    and reads API key from environment.
         """
         if config is None:
-            api_key = os.getenv("OPENAI_API_KEY")
-            if not api_key:
-                raise ValueError("OPENAI_API_KEY environment variable not set")
+            # Check for Bedrock credentials first
+            aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
+            aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
             
-            config = AgentConfig(
-                llm_api_key=api_key,
-                llm_model=os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-            )
+            if aws_access_key and aws_secret_key:
+                config = AgentConfig(
+                    llm_provider="bedrock",
+                    aws_access_key_id=aws_access_key,
+                    aws_secret_access_key=aws_secret_key,
+                    aws_region=os.getenv("AWS_REGION", "us-east-1"),
+                    llm_model=os.getenv("BEDROCK_MODEL", "anthropic.claude-3-sonnet-20240229-v1:0")
+                )
+            else:
+                # Fallback to OpenAI
+                api_key = os.getenv("OPENAI_API_KEY")
+                if not api_key:
+                    raise ValueError("Either AWS credentials (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY) or OPENAI_API_KEY must be set")
+                
+                config = AgentConfig(
+                    llm_provider="openai",
+                    llm_api_key=api_key,
+                    llm_model=os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+                )
         
         self.config = config
         self.browser = BrowserManager(config)
@@ -65,7 +81,14 @@ class SmartAgent:
         page = await self.browser.start()
         
         # Initialize LLM
-        if self.config.llm_provider == "openai":
+        if self.config.llm_provider == "bedrock":
+            self.llm = BedrockLLM(
+                aws_access_key_id=self.config.aws_access_key_id or "",
+                aws_secret_access_key=self.config.aws_secret_access_key or "",
+                region=self.config.aws_region,
+                model=self.config.llm_model
+            )
+        elif self.config.llm_provider == "openai":
             self.llm = OpenAILLM(
                 api_key=self.config.llm_api_key or "",
                 model=self.config.llm_model

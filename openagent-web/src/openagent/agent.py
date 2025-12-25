@@ -3,8 +3,7 @@ import json
 import os
 from typing import List, Optional, Dict, Any
 from playwright.async_api import async_playwright, Page, BrowserContext
-from langchain_openai import ChatOpenAI
-from langchain_core.messages import HumanMessage, SystemMessage
+import boto3
 from pydantic import BaseModel, Field
 
 
@@ -20,18 +19,52 @@ class OpenAgent:
         self.headless = headless
         self.cdp_url = cdp_url
         
-        # Initialize OpenAI
-        self.llm = ChatOpenAI(
-            model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
-            temperature=0
+        # Initialize Bedrock
+        self.bedrock_client = boto3.client(
+            'bedrock-runtime',
+            aws_access_key_id=os.environ.get("AWS_ACCESS_KEY_ID"),
+            aws_secret_access_key=os.environ.get("AWS_SECRET_ACCESS_KEY"),
+            region_name=os.environ.get("AWS_REGION", "us-east-1")
         )
+        self.model_id = os.environ.get("BEDROCK_MODEL", "anthropic.claude-3-sonnet-20240229-v1:0")
         
         self.playwright = None
         self.browser = None
         self.context = None
         self.page = None
+    
+    def _invoke_bedrock(self, system_prompt: str, user_message: str) -> str:
+        """Invoke Bedrock model with messages."""
+        if "claude" in self.model_id.lower():
+            prompt = f"System: {system_prompt}\n\nHuman: {user_message}\n\nAssistant:"
+            
+            body = json.dumps({
+                "prompt": prompt,
+                "max_tokens_to_sample": 4000,
+                "temperature": 0,
+                "stop_sequences": ["\n\nHuman:"]
+            })
+        else:
+            body = json.dumps({
+                "inputText": user_message,
+                "textGenerationConfig": {
+                    "maxTokenCount": 4000,
+                    "temperature": 0
+                }
+            })
         
-        # No caching - always fresh responses
+        response = self.bedrock_client.invoke_model(
+            modelId=self.model_id,
+            body=body,
+            contentType='application/json'
+        )
+        
+        response_body = json.loads(response['body'].read())
+        
+        if "claude" in self.model_id.lower():
+            return response_body['completion'].strip()
+        else:
+            return response_body['results'][0]['outputText'].strip()
 
     async def start(self):
         """Initialize the browser session."""
@@ -419,15 +452,9 @@ class OpenAgent:
         GOAL: {goal}
         """
         
-        messages = [
-            SystemMessage(content=system_prompt),
-            HumanMessage(content=user_message)
-        ]
-        
-        response = await self.llm.ainvoke(messages)
-        content = response.content
-        
         try:
+            content = self._invoke_bedrock(system_prompt, user_message)
+            
             if "```json" in content:
                 content = content.split("```json")[1].split("```")[0].strip()
             elif "```" in content:
@@ -468,15 +495,9 @@ class OpenAgent:
         {state_description}
         """
         
-        messages = [
-            SystemMessage(content=system_prompt),
-            HumanMessage(content=user_message)
-        ]
-        
-        response = await self.llm.ainvoke(messages)
-        content = response.content
-        
         try:
+            content = self._invoke_bedrock(system_prompt, user_message)
+            
             if "```json" in content:
                 content = content.split("```json")[1].split("```")[0].strip()
             elif "```" in content:
@@ -685,14 +706,8 @@ class OpenAgent:
             {json.dumps(history[-5:], indent=2)}
             """
             
-            messages = [
-                SystemMessage(content=system_prompt),
-                HumanMessage(content=user_message)
-            ]
-            
             # Call LLM directly (no caching)
-            response = await self.llm.ainvoke(messages)
-            content = response.content
+            content = self._invoke_bedrock(system_prompt, user_message)
             
             # Parse JSON (Naive parsing for MVP)
             try:
@@ -1067,14 +1082,8 @@ class OpenAgent:
         Extract the requested data as JSON:
         """
         
-        messages = [
-            SystemMessage(content=system_prompt),
-            HumanMessage(content=user_message)
-        ]
-        
         # Call LLM directly (no caching)
-        response = await self.llm.ainvoke(messages)
-        content = response.content
+        content = self._invoke_bedrock(system_prompt, user_message)
         
         try:
             # Clean up potential markdown

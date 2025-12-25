@@ -30,9 +30,12 @@ class AgentConfig(BaseModel):
     ])
     proxy: Optional[str] = None
     
-    llm_provider: str = "openai"
+    llm_provider: str = "bedrock"
     llm_api_key: Optional[str] = None
-    llm_model: str = "gpt-4o-mini"
+    llm_model: str = "anthropic.claude-3-sonnet-20240229-v1:0"
+    aws_access_key_id: Optional[str] = None
+    aws_secret_access_key: Optional[str] = None
+    aws_region: str = "us-east-1"
     
     viewport_width: int = 1280
     viewport_height: int = 800

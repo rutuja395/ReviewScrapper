@@ -1,11 +1,11 @@
 # ReviewScrapper
 
-A smart web automation and scraping tool powered by AI agents using Playwright and OpenAI.
+A smart web automation and scraping tool powered by AI agents using Playwright and AWS Bedrock.
 
 ## Features
 
 - Natural language web automation
-- AI-powered element detection
+- AI-powered element detection using AWS Bedrock
 - Structured data extraction with Pydantic schemas
 - Automated test generation
 - Stealth mode for bot detection avoidance
@@ -14,7 +14,8 @@ A smart web automation and scraping tool powered by AI agents using Playwright a
 
 ### Prerequisites
 - Python 3.8+
-- OpenAI API key
+- AWS Account with Bedrock access
+- AWS credentials configured
 
 ### Installation
 
@@ -40,8 +41,10 @@ playwright install chromium
 4. Configure environment:
 ```bash
 # Create .env file
-OPENAI_API_KEY=your-api-key-here
-OPENAI_MODEL=gpt-4o-mini
+AWS_ACCESS_KEY_ID=<your-aws-access-key>
+AWS_SECRET_ACCESS_KEY=<your-aws-secret-key>
+AWS_REGION=us-east-1
+BEDROCK_MODEL=anthropic.claude-3-sonnet-20240229-v1:0
 ```
 
 ## Usage
@@ -51,6 +54,9 @@ OPENAI_MODEL=gpt-4o-mini
 ```bash
 # Navigate to project directory
 cd ReviewScrapper/openagent-web
+
+# Test Bedrock integration
+python test_bedrock.py
 
 # Run the main agent with search query
 python maps_agent.py "Avis budget group car rental JFK Airport"
